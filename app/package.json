@@ -1,7 +1,7 @@
 {
   "name": "tarkovfx",
   "productName": "TarkovFX",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Tarkov audio helper for Equalizer APO (EQ + ReaComp + LoudMax)",
   "main": "main.js",
   "author": "TarkovFX",

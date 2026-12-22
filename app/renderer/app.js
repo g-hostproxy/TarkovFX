@@ -33,7 +33,7 @@ const fmtDb = (v) => (v <= -59.9 ? '−∞' : (v > 0 ? '+' : '') + v.toFixed(1))
   S.settings = r.store.settings;
   $('aboutTxt').textContent = 'TarkovFX v' + (r.version || '1.0.0') + '. Drives Equalizer APO with a graphic EQ, ReaComp and LoudMax. Not affiliated with Battlestate Games, Cockos or LoudMax.';
   wireStatic();
-  buildBands(); buildCompCtls(); buildLimCtls();
+  buildBands(); buildCompCtls(); buildBlastCtls(); buildSS(); buildLimCtls();
   select(findPreset(r.store.active) ? r.store.active : S.builtins[0].name, { apply: false });
   await refreshStatus();
   if (S.status && S.status.apo.installed && S.status.hooked) apply(); // sync APO to the active preset
@@ -147,7 +147,7 @@ function onHotkey(d) {
 /* ---------------------------------------------------------------- render */
 function renderAll() {
   renderPresetList(); renderHero(); renderDirty(); renderBypass(); renderChain();
-  syncBands(); drawEq(); syncComp(); drawComp(); syncLim(); applyLock();
+  syncBands(); syncSS(); drawEq(); syncComp(); syncBlast(); drawComp(); syncLim(); applyLock();
   if (S.tab === 'setup') renderPreview();
 }
 function applyLock() {
@@ -210,14 +210,18 @@ function renderChain() {
   for (const node of document.querySelectorAll('.chain .node[data-mod]')) {
     const m = node.dataset.mod, on = w[m].enabled;
     node.classList.toggle('on', on); node.classList.toggle('off', !on);
-    const missing = (m === 'reacomp' || m === 'loudmax') && st && !st.plugins[m].found;
+    const plug = m === 'blast' ? 'reacomp' : m;
+    const missing = (plug === 'reacomp' || plug === 'loudmax') && st && !st.plugins[plug].found;
     node.classList.toggle('missing', !!missing);
     node.querySelector('.led').className = 'led ' + (S.bypass ? 'bad' : on ? (missing ? 'warn' : 'ok') : '');
     if (m === 'loudmax') node.querySelector('small').textContent = missing ? 'DLL missing' : 'limiter';
   }
   $('chPre').textContent = (w.preamp.db > 0 ? '+' : '') + w.preamp.db.toFixed(1) + ' dB';
+  $('chEq').textContent = w.stepsense && w.stepsense.enabled ? 'StepSense ' + Math.round(w.stepsense.amount) + '%' : '15 band';
+  $('chBlast').textContent = st && !st.plugins.reacomp.found ? 'DLL missing' : !w.blast.enabled ? 'off'
+    : M.ampToDb(w.blast.params.Thresh).toFixed(0) + 'dB · ' + Math.round(M.releaseFromNorm(w.blast.params.Release)) + 'ms';
   $('chComp').textContent = st && !st.plugins.reacomp.found ? 'DLL missing'
-    : M.ampToDb(w.reacomp.params.Thresh).toFixed(0) + ' dB · ' + M.ratioFromNorm(w.reacomp.params.Ratio).toFixed(1) + ':1'
+    : M.ampToDb(w.reacomp.params.Thresh).toFixed(0) + 'dB · ' + M.ratioFromNorm(w.reacomp.params.Ratio).toFixed(1) + ':1'
       + (w.makeup && w.makeup.enabled ? ' · +' + w.makeup.db.toFixed(0) : '');
   const outLed = document.querySelector('.chain .node.out .led');
   outLed.className = 'led ' + (S.dev && S.dev.active === false ? 'bad' : st && st.apo.installed && st.hooked ? 'ok' : 'warn');
@@ -317,12 +321,16 @@ function drawEq() {
     x.beginPath(); x.moveTo(X, g.padT); x.lineTo(X, g.h - g.padB); x.stroke();
     x.textAlign = 'center'; x.fillText(f >= 1000 ? f / 1000 + 'k' : f, X, g.h - 10);
   }
-  const pts = S.work.eq.bands.map((b) => [b.f, b.g]);
-  const on = S.work.eq.enabled && !S.bypass;
-  const curve = (off) => { x.beginPath(); for (let X = g.padL; X <= g.w - g.padR; X += 1) {
+  const basePts = S.work.eq.bands.map((b) => [b.f, b.g]);
+  const ssOn = !!(S.work.stepsense && S.work.stepsense.enabled);
+  const effG = TFX.effectiveGains(S.work);
+  const pts = ssOn ? S.work.eq.bands.map((b, i) => [b.f, effG[i]]) : basePts;
+  const on = (S.work.eq.enabled || ssOn) && !S.bypass;
+  const curve = (off, src) => { const P = src || pts; x.beginPath(); for (let X = g.padL; X <= g.w - g.padR; X += 1) {
     const f = Math.pow(10, Math.log10(F_MIN) + (X - g.padL) / (g.w - g.padL - g.padR) * (Math.log10(F_MAX) - Math.log10(F_MIN)));
-    const y = gy(g, Math.max(-G_RANGE, Math.min(G_RANGE, TFX.interpLog(pts, f) + off))); X === g.padL ? x.moveTo(X, y) : x.lineTo(X, y);
+    const y = gy(g, Math.max(-G_RANGE, Math.min(G_RANGE, TFX.interpLog(P, f) + off))); X === g.padL ? x.moveTo(X, y) : x.lineTo(X, y);
   } };
+  if (ssOn) { x.setLineDash([3, 4]); x.strokeStyle = 'rgba(154,151,127,.55)'; x.lineWidth = 1.2; curve(0, basePts); x.stroke(); x.setLineDash([]); }
   // fill
   curve(0); x.lineTo(g.w - g.padR, gy(g, 0)); x.lineTo(g.padL, gy(g, 0)); x.closePath();
   const grad = x.createLinearGradient(0, g.padT, 0, g.h - g.padB);
@@ -350,9 +358,9 @@ const COMP = [
   { key: 'Ratio', name: 'Ratio', min: 1, max: 20, step: 0.1, get: M.ratioFromNorm, set: M.ratioToNorm, show: (v) => v.toFixed(1) + ' : 1',
     desc: 'How hard loud sounds get squashed above the threshold.' },
   { key: 'Attack', name: 'Attack', min: 0, max: 200, step: 0.5, get: M.attackFromNorm, set: M.attackToNorm, show: (v) => v.toFixed(1) + ' ms',
-    desc: 'How fast it grabs a sound. 0 catches gunshot transients.' },
+    desc: 'How fast it reacts. Blast suppression catches the crack, so 5 to 20 ms here sounds smoother.' },
   { key: 'Release', name: 'Release', min: 0, max: 1000, step: 1, get: M.releaseFromNorm, set: M.releaseToNorm, show: (v) => v.toFixed(0) + ' ms',
-    desc: 'How fast it lets go. Short release brings steps back quickly after shots.' },
+    desc: 'How fast it lets go. 200 to 400 ms avoids pumping and stops gunshot echoes swelling.' },
   { key: 'Knee', name: 'Knee', min: 0, max: 24, step: 0.5, get: M.kneeFromNorm, set: M.kneeToNorm, show: (v) => v.toFixed(1) + ' dB',
     desc: 'Softens the transition into compression.' },
   { key: 'RMS size', name: 'RMS window', min: 0, max: 250, step: 0.5, get: M.rmsFromNorm, set: M.rmsToNorm, show: (v) => v.toFixed(1) + ' ms',
@@ -364,6 +372,14 @@ const COMP = [
     desc: 'Volume of the compressed signal.' },
   { key: 'Dry', name: 'Dry (parallel)', min: -60, max: 0, step: 0.5, get: M.ampToDb, set: (v) => M.dbToAmp(v <= -59.9 ? -150 : v), show: fmtDb,
     desc: 'Blend in the uncompressed signal. Off by default.' },
+];
+const BLAST_CTLS = [
+  { key: 'Thresh', name: 'Clamp level', min: -36, max: -3, step: 0.5, get: M.ampToDb, set: M.dbToAmp, show: (v) => v.toFixed(1) + ' dB',
+    desc: 'Anything louder than this gets clamped at 20:1. Lower = stronger suppression.' },
+  { key: 'Release', name: 'Hold', min: 50, max: 1000, step: 5, get: M.releaseFromNorm, set: M.releaseToNorm, show: (v) => v.toFixed(0) + ' ms',
+    desc: 'How long it keeps a shot down. Longer holds through echoes and rapid fire.' },
+  { key: 'Pre-comp', name: 'Look-ahead', min: 0, max: 10, step: 0.5, get: M.precompFromNorm, set: M.precompToNorm, show: (v) => v.toFixed(1) + ' ms',
+    desc: 'Sees the shot coming so the first crack is caught too. Adds this much delay.' },
 ];
 const COMP_TOG = [['AutoMkUp', 'Auto make-up'], ['AutoRel', 'Auto release'], ['ClsAttk', 'Classic attack'], ['AntiAls', 'Anti-alias']];
 const LIM = [
@@ -395,8 +411,35 @@ function togRow(key, label, mod) {
   row.sync = () => { inp.checked = (S.work[mod].params[key] || 0) >= 0.5; };
   return row;
 }
-function afterCtl(mod) { if (mod === 'reacomp') drawComp(); else paintMeters(); renderRaw(mod); changed(); }
+function afterCtl(mod) {
+  if (mod === 'reacomp' || mod === 'blast') drawComp(); else paintMeters();
+  if (mod === 'blast') syncBlast(); else renderRaw(mod);
+  changed();
+}
 let compTogs = [], limTogs = [];
+function buildBlastCtls() {
+  BLAST_CTLS.forEach((d) => $('blastCtls').append(ctlRow(d, 'blast')));
+  $('blastOn').addEventListener('change', () => { S.work.blast.enabled = $('blastOn').checked; afterCtl('blast'); renderChain(); });
+  document.querySelectorAll('#blastTools [data-lvl]').forEach((b) => b.addEventListener('click', () => {
+    S.work.blast.params.Thresh = M.dbToAmp(TFX.BLAST_LEVELS[b.dataset.lvl]); S.work.blast.enabled = true;
+    BLAST_CTLS.forEach((d) => d.paint()); afterCtl('blast'); renderChain();
+  }));
+}
+function syncBlast() {
+  const b = S.work.blast; BLAST_CTLS.forEach((d) => d.paint()); $('blastOn').checked = !!b.enabled;
+  const t = Math.round(M.ampToDb(b.params.Thresh));
+  document.querySelectorAll('#blastTools [data-lvl]').forEach((el) => el.classList.toggle('on', b.enabled && t === TFX.BLAST_LEVELS[el.dataset.lvl]));
+  $('blastCtls').classList.toggle('dim', !b.enabled);
+}
+function buildSS() {
+  $('ssOn').addEventListener('change', () => { S.work.stepsense.enabled = $('ssOn').checked; syncSS(); drawEq(); changed(); });
+  $('ssAmt').addEventListener('input', () => { S.work.stepsense.amount = +$('ssAmt').value; S.work.stepsense.enabled = true; syncSS(); drawEq(); changed(); });
+}
+function syncSS() {
+  const ss = S.work.stepsense; $('ssOn').checked = !!ss.enabled; $('ssAmt').value = ss.amount;
+  $('ssAmt').style.setProperty('--p', ss.amount + '%'); $('ssVal').textContent = Math.round(ss.amount) + '%';
+  $('ssBar').classList.toggle('off', !ss.enabled);
+}
 function buildCompCtls() {
   COMP.forEach((d) => $('compCtls').append(ctlRow(d, 'reacomp')));
   compTogs = COMP_TOG.map(([k, l]) => togRow(k, l, 'reacomp')); $('compToggles').append(...compTogs);
@@ -438,8 +481,12 @@ function drawComp() {
   x.setLineDash([3, 4]); x.strokeStyle = '#3b4031'; x.beginPath(); x.moveTo(X(lo), Y(lo)); x.lineTo(X(0), Y(0)); x.stroke(); x.setLineDash([]);
   const p = S.work.reacomp.params, T = M.ampToDb(p.Thresh), R = M.ratioFromNorm(p.Ratio), K = M.kneeFromNorm(p.Knee);
   const mk = S.work.makeup && S.work.makeup.enabled ? S.work.makeup.db : 0;
-  const out0 = (i) => { if (2 * (i - T) < -K) return i; if (2 * Math.abs(i - T) <= K && K > 0) return i + (1 / R - 1) * Math.pow(i - T + K / 2, 2) / (2 * K); return T + (i - T) / R; };
-  const out = (i) => out0(i) + mk;
+  const stage = (i, T, R, K) => { if (2 * (i - T) < -K) return i; if (2 * Math.abs(i - T) <= K && K > 0) return i + (1 / R - 1) * Math.pow(i - T + K / 2, 2) / (2 * K); return T + (i - T) / R; };
+  const b = S.work.blast, bOn = b && b.enabled;
+  const bT = bOn ? M.ampToDb(b.params.Thresh) : 0, bR = bOn ? M.ratioFromNorm(b.params.Ratio) : 1, bK = bOn ? M.kneeFromNorm(b.params.Knee) : 0;
+  const out = (i) => stage(bOn ? stage(i, bT, bR, bK) : i, T, R, K) + mk;
+  if (bOn) { x.strokeStyle = 'rgba(224,163,63,.5)'; x.setLineDash([2, 3]); x.beginPath(); x.moveTo(X(bT), Y(lo)); x.lineTo(X(bT), Y(0)); x.stroke(); x.setLineDash([]);
+    x.fillStyle = 'rgba(224,163,63,.9)'; x.font = '10px Consolas, monospace'; x.textAlign = 'left'; x.fillText('BLAST ' + bT.toFixed(0), X(bT) + 4, Y(lo) - 18); }
   // threshold marker
   x.strokeStyle = 'rgba(207,90,65,.55)'; x.beginPath(); x.moveTo(X(T), Y(lo)); x.lineTo(X(T), Y(0)); x.stroke();
   x.fillStyle = 'rgba(207,90,65,.9)'; x.font = '10px Consolas, monospace'; x.textAlign = 'left'; x.fillText('THR ' + T.toFixed(1), X(T) + 4, Y(lo) - 6);

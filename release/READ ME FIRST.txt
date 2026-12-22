@@ -1,4 +1,4 @@
-TarkovFX v1.3 - Tarkov audio helper for Equalizer APO
+TarkovFX v1.4 - Tarkov audio helper for Equalizer APO
 ======================================================
 
 QUICK START

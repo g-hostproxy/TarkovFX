@@ -278,3 +278,19 @@ kbd { font-size: 11px; padding: 2px 6px; border: 1px solid var(--line2); border-
 .devbar .db-btns { display: flex; gap: 6px; flex: none; }
 .chain .node.out.missing b { color: #f1b4a5; }
 .chain .node.out.missing small { color: var(--bad); }
+
+/* ---------- v1.4: StepSense bar, blast section ---------- */
+.ss-bar { display: grid; grid-template-columns: auto 220px 46px 1fr; gap: 14px; align-items: center; padding: 8px 12px; margin-bottom: 10px; border: 1px solid var(--line); background: rgba(205,182,128,.04); flex: none; }
+.ss-bar.off { background: rgba(0,0,0,.15); }
+.ss-bar.off .hrange, .ss-bar.off .ss-val { opacity: .4; }
+.ss-bar .switch-row { font-size: 13px; color: var(--accent); gap: 10px; }
+.ss-val { font: 14px var(--mono); color: var(--accent); font-weight: 400; }
+.ss-bar .hint { margin: 0; }
+.ctl-grid.three { grid-template-columns: repeat(3, 1fr); margin-bottom: 4px; }
+.ctl-grid.dim { opacity: .45; }
+.pane-sep { height: 1px; background: var(--line); margin: 16px 0 14px; flex: none; }
+#blastTools .btn.on { border-color: var(--warn); color: #f5d29a; background: rgba(224,163,63,.1); }
+.blast-on { margin-left: 8px; font-size: 13px; }
+.chain .node { min-width: 118px; padding: 7px 8px 7px 10px; }
+.chain .node b { font-size: 13px; letter-spacing: .1em; }
+.chain .node small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 112px; font-size: 10.5px; }

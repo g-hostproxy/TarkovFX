@@ -18,8 +18,10 @@ Get the latest **`TarkovFX-vX.X-win64.zip`** from the [**Releases**](../../relea
 
 ## 🚀 Features
 
-* **Footstep-first presets:** 8 factory presets, including the locked **TarkovFX Pro** flagship and **Footstep Max**, which cuts wind and rumble and lifts the 1.6–4 kHz range where steps and gear rattle sit.
-* **Compression that tames gunshots:** ReaComp holds loud transients down while make-up gain lifts quiet sounds. LoudMax catches the peaks.
+* **Footstep-first presets:** 10 factory presets, including the locked **TarkovFX Pro** flagship, **Footstep Max** (cuts wind and rumble, lifts the 1.6–4 kHz range where steps sit) and two **IEM** presets for in-ear monitors.
+* **StepSense:** one slider that lifts 2–6 kHz and trims the bass on top of your EQ, for footsteps.
+* **Blast suppression:** a look-ahead limiter that catches each gunshot 3 ms before it lands and holds through the echo, so rapid fire doesn't stack up. Low / Med / High.
+* **Calm compression:** ReaComp levels the mix and make-up gain lifts quiet sounds without pumping. LoudMax catches the peaks.
 * **Graphic EQ:** drag points on the response graph or use the sliders. Frequency zones are labelled for Tarkov (rumble, body, footsteps, gear, air).
 * **Your own presets:** save, rename, duplicate, import and export (`.tfx.json` or plain Equalizer APO `.txt`).
 * **In-game hotkeys:** switch presets or bypass all FX without alt-tabbing.
@@ -76,7 +78,7 @@ npm start
 ## 🔧 Troubleshooting
 
 * **No difference to my audio:** Equalizer APO is probably not installed on your current output device (e.g. after a headset swap, Bluetooth vs USB, or a driver update). TarkovFX shows a red banner when this happens; follow it, then reboot.
-* **Audio sounds choppy / pumping:** use TarkovFX Pro or Footstep Max (v1.2+), which use a gentler compressor with auto release.
+* **Audio sounds choppy / pumping, or gunshots get louder in rapid fire:** update to v1.4+. Blast suppression and slower compressor timing fix both. Still loud? Set Blast to **High** on the Compressor tab.
 
 ---
 
